@@ -205,10 +205,15 @@ class ProductController extends Controller
             'currency'                   => $validated['currency'] ?? 'USD',
             'subscription'               => isset($validated['subscription']) ? (bool) $validated['subscription'] : false,
             'default_checkout_url'       => $validated['default_checkout_url'] ?? null,
-            'shopify_webhook_secret'     => $validated['shopify_webhook_secret'] ?? null,
-            'woocommerce_webhook_secret' => $validated['woocommerce_webhook_secret'] ?? null,
             'store_platform'             => $validated['store_platform'] ?? null,
         ];
+
+        // Checkout URLs, only for slots the plan allows.
+         foreach (['shopify_webhook_secret', 'woocommerce_webhook_secret'] as $key) {
+            if (! empty($validated[$key])) {
+                $updates[$key] = $validated[$key];
+            }
+        }
 
         // Checkout URLs, only for slots the plan allows.
         for ($i = 1; $i <= $target->mediaLimit(); $i++) {
