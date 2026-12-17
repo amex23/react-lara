@@ -1,7 +1,8 @@
 import { dashboard, login, register } from '@/routes';
 import { type SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type TouchEvent as ReactTouchEvent } from 'react';
+
 
 const PREVIEW_IMAGES = [
     'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&h=600&fit=crop&q=80',
@@ -163,6 +164,12 @@ function StoryOverlay({
 function ReviewSlider() {
     const [current, setCurrent] = useState(0);
     const [perView, setPerView] = useState(1);
+    const [dragX, setDragX] = useState(0);
+    const [dragging, setDragging] = useState(false);
+
+    const startX = useRef(0);
+    const startY = useRef(0);
+    const axis = useRef<'x' | 'y' | null>(null);
 
     useEffect(() => {
         const update = () => setPerView(window.matchMedia('(min-width: 768px)').matches ? 2 : 1);
@@ -172,23 +179,68 @@ function ReviewSlider() {
     }, []);
 
     const pages = Math.ceil(REVIEWS.length / perView);
-    // Clamp current when perView changes so we never overscroll
     useEffect(() => { setCurrent(c => Math.min(c, pages - 1)); }, [pages]);
+
+    // ── Swipe handling ──
+    const onTouchStart = (e: ReactTouchEvent) => {
+        startX.current = e.touches[0].clientX;
+        startY.current = e.touches[0].clientY;
+        axis.current = null;
+        setDragging(true);
+    };
+
+    const onTouchMove = (e: ReactTouchEvent) => {
+        const dx = e.touches[0].clientX - startX.current;
+        const dy = e.touches[0].clientY - startY.current;
+
+        // Lock direction after a small movement so vertical scrolling isn't hijacked
+        if (!axis.current) {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            axis.current = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+        }
+        if (axis.current !== 'x') return;
+
+        // Rubber-band resistance at the first/last slide
+        const atEdge = (current === 0 && dx > 0) || (current === pages - 1 && dx < 0);
+        setDragX(atEdge ? dx / 3 : dx);
+    };
+
+    const onTouchEnd = () => {
+        const threshold = 50; // px needed to change slide
+        if (axis.current === 'x') {
+            if (dragX < -threshold && current < pages - 1) setCurrent(c => c + 1);
+            else if (dragX > threshold && current > 0) setCurrent(c => c - 1);
+        }
+        setDragX(0);
+        setDragging(false);
+        axis.current = null;
+    };
 
     return (
         <div className="w-full max-w-[335px] lg:max-w-4xl">
+            <h2 className="text-3xl font-bold text-[#474747] dark:text-[#EDEDEC] text-center my-3">
+                Our Customer Reviews
+            </h2>
+
             <div className="overflow-hidden">
-                <h2 className="text-3xl font-bold text-[#474747] dark:text-[#EDEDEC] text-center my-3">
-                    Our Customer Reviews
-                </h2>
                 <div
-                    className="flex transition-transform duration-500 ease-out"
-                    style={{ transform: `translateX(-${current * 100}%)` }}
+                    className={`flex select-none ${dragging ? '' : 'transition-transform duration-500 ease-out'}`}
+                    style={{
+                        transform: `translateX(calc(-${current * 100}% + ${dragX}px))`,
+                        touchAction: 'pan-y',
+                    }}
+                    onTouchStart={onTouchStart}
+                    onTouchMove={onTouchMove}
+                    onTouchEnd={onTouchEnd}
+                    onTouchCancel={onTouchEnd}
                 >
                     {REVIEWS.map((r, i) => (
                         <div key={i} className="w-full md:w-1/2 shrink-0 px-1 py-5">
                             <div className="h-full rounded-lg bg-white p-6 shadow-[inset_0px_0px_0px_1px_rgba(26,26,0,0.16)] dark:bg-[#161615] text-center shadow-md">
-                                <div className="mb-2 text-xl text-[#37B6FF]">{'★'.repeat(r.rating)}<span className="text-gray-300 text-md">{'★'.repeat(5 - r.rating)}</span></div>
+                                <div className="mb-2 text-xl text-[#37B6FF]">
+                                    {'★'.repeat(r.rating)}
+                                    <span className="text-gray-300 text-md">{'★'.repeat(5 - r.rating)}</span>
+                                </div>
                                 <p className="mb-3 text-md leading-[20px] text-[#706f6c] dark:text-[#A1A09A]">{r.text}</p>
                                 <span className="text-md font-bold text-[#474747] dark:text-[#EDEDEC]">- {r.name}</span>
                             </div>
